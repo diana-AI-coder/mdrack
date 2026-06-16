@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project
+.mdrack/
+*.sqlite
+*.sqlite-journal
+
+# UV
+uv.lock
+
+# Testing
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
