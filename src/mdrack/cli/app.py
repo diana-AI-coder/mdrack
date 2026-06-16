@@ -87,14 +87,65 @@ def scan(
     ctx: typer.Context,
     root: str = typer.Option(".", "--root", help="Root folder."),
     changed: bool = typer.Option(False, "--changed", help="Only process changed files."),
+    fake_embeddings: bool = typer.Option(
+        False, "--fake-embeddings", help="Use fake embeddings (for testing)."
+    ),
 ) -> None:
     """Scan and index Markdown files."""
-    _output(ctx, {
+    from mdrack.config.settings import load_settings
+    from mdrack.storage.sqlite.connection import get_connection
+    from mdrack.storage.sqlite.migrations import run_migrations
+
+    settings = load_settings(root=root)
+
+    # Ensure store exists
+    settings.index_dir.mkdir(parents=True, exist_ok=True)
+    conn = get_connection(settings.db_path)
+    run_migrations(conn, settings.index_dir / "migrations")
+
+    # Choose embedding provider
+    from mdrack.embeddings.provider import EmbeddingProvider
+
+    provider: EmbeddingProvider
+    if fake_embeddings:
+        from mdrack.embeddings.fake import FakeEmbeddingProvider
+        provider = FakeEmbeddingProvider(dimensions=settings.embedding.dimensions)
+    else:
+        from mdrack.embeddings.lmstudio import LMStudioProvider
+        provider = LMStudioProvider(
+            base_url=settings.embedding.base_url,
+            model=settings.embedding.model,
+            dimensions=settings.embedding.dimensions,
+            batch_size=settings.embedding.batch_size,
+            timeout_seconds=settings.embedding.timeout_seconds,
+            query_instruction=settings.embedding.query_instruction,
+        )
+
+    from mdrack.indexing.indexer import Indexer
+    indexer = Indexer(settings=settings, embedding_provider=provider)
+
+    result = indexer.scan(changed_only=changed)
+
+    output = {
         "ok": True,
         "command": "scan",
-        "status": "not_implemented",
-        "hint": "Coming in Phase 6",
-    })
+        "run_id": result.run_id,
+        "summary": {
+            "files_seen": result.files_seen,
+            "files_changed": result.files_changed,
+            "files_skipped": result.files_skipped,
+            "files_failed": result.files_failed,
+            "sections_created": result.sections_created,
+            "chunks_created": result.chunks_created,
+            "chunks_deleted": result.chunks_deleted,
+            "embeddings_created": result.embeddings_created,
+        },
+    }
+    if result.errors:
+        output["warnings"] = result.errors
+
+    _output(ctx, output)
+    conn.close()
 
 
 @app.command(name="search")
