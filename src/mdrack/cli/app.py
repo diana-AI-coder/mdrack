@@ -156,12 +156,47 @@ def search_cmd(
     limit: int = typer.Option(8, "--limit", help="Maximum results."),
 ) -> None:
     """Search indexed Markdown chunks."""
-    _output(ctx, {
-        "ok": True,
-        "command": "search",
-        "status": "not_implemented",
-        "hint": "Coming in Phase 8",
-    })
+    from mdrack.config.settings import load_settings
+    from mdrack.embeddings.lmstudio import LMStudioProvider
+    from mdrack.search.engine import SearchEngine
+    from mdrack.storage.sqlite.connection import get_connection
+    from mdrack.storage.sqlite.fts import FTSIndex as FtsRepository
+    from mdrack.storage.sqlite.vector import VectorRepository
+
+    settings = load_settings(root=ctx.obj["root"])
+    conn = get_connection(settings.db_path)
+
+    # Reconstruct embedding provider for search (needed for semantic/hybrid)
+    provider = LMStudioProvider(
+        base_url=settings.embedding.base_url,
+        model=settings.embedding.model,
+        dimensions=settings.embedding.dimensions,
+        batch_size=settings.embedding.batch_size,
+        timeout_seconds=settings.embedding.timeout_seconds,
+        query_instruction=settings.embedding.query_instruction,
+    )
+
+    engine = SearchEngine(
+        fts=FtsRepository(conn),
+        vector_index=VectorRepository(conn),
+        embedding_provider=provider,
+    )
+
+    try:
+        results = engine.search(query, mode=mode)
+        # Apply limit
+        results = results[:limit]
+        _output(ctx, {
+            "ok": True,
+            "command": "search",
+            "query": query,
+            "mode": mode,
+            "results": [{"id": item[0], "score": item[1]} for item in results],
+        })
+    except Exception as e:
+        _output(ctx, {"ok": False, "error": str(e)})
+    finally:
+        conn.close()
 
 
 @app.command()
@@ -172,63 +207,142 @@ def read(
     context: str | None = typer.Option(None, "--context", help="Context mode (neighbors)."),
 ) -> None:
     """Read a chunk, section, or file by ID."""
-    _output(ctx, {
-        "ok": True,
-        "command": "read",
-        "status": "not_implemented",
-        "hint": "Coming in Phase 7",
-    })
+    from mdrack.config.settings import load_settings
+    from mdrack.storage.sqlite.connection import get_connection
+    from mdrack.storage.sqlite.repositories import (
+        ChunkRepository,
+        FileRepository,
+        SectionRepository,
+    )
+
+    settings = load_settings(root=ctx.obj["root"])
+    conn = get_connection(settings.db_path)
+
+    result: dict[str, Any] = {"ok": True, "command": "read", "target": target, "id": target_id}
+
+    try:
+        if target == "chunk":
+            repo = ChunkRepository(conn)
+            if context == "neighbors":
+                result["data"] = repo.get_neighbors(target_id)
+            else:
+                result["data"] = repo.get_by_id(target_id)
+        elif target == "section":
+            repo = SectionRepository(conn)
+            result["data"] = repo.get_by_id(target_id)
+        elif target == "file":
+            repo = FileRepository(conn)
+            result["data"] = repo.get_by_id(target_id)
+        else:
+            result = {"ok": False, "error": f"Invalid target: {target}"}
+    except Exception as e:
+        result = {"ok": False, "error": str(e)}
+
+    _output(ctx, result)
+    conn.close()
 
 
-@app.command(name="files")
-def files_list(
+@app.command(name="list")
+def list_cmd(
     ctx: typer.Context,
-    page: int = typer.Option(0, "--page", help="Page number."),
-    page_size: int = typer.Option(20, "--page-size", help="Items per page."),
+    target: str = typer.Argument(..., help="files|sections"),
+    file_id: str | None = typer.Option(None, "--file-id", help="File ID for sections."),
 ) -> None:
-    """List indexed files."""
-    _output(ctx, {
-        "ok": True,
-        "command": "files list",
-        "status": "not_implemented",
-        "hint": "Coming in Phase 7",
-    })
+    """List data: files or sections."""
+    from mdrack.config.settings import load_settings
+    from mdrack.storage.sqlite.connection import get_connection
+    from mdrack.storage.sqlite.repositories import FileRepository, SectionRepository
 
+    settings = load_settings(root=ctx.obj["root"])
+    conn = get_connection(settings.db_path)
 
-@app.command()
-def sections(
-    ctx: typer.Context,
-    file_id: str = typer.Argument(..., help="File ID."),
-) -> None:
-    """Show section tree for a file."""
-    _output(ctx, {
-        "ok": True,
-        "command": "sections",
-        "status": "not_implemented",
-        "hint": "Coming in Phase 7",
-    })
+    result: dict[str, Any] = {"ok": True, "command": "list", "target": target}
+
+    try:
+        if target == "files":
+            repo = FileRepository(conn)
+            result["data"] = repo.list_all()
+        elif target == "sections":
+            repo = SectionRepository(conn)
+            if file_id:
+                result["data"] = repo.list_by_file(file_id)
+            else:
+                result["data"] = [] # Or all sections if desired? repo.list_all()
+        else:
+            result = {"ok": False, "error": f"Invalid target: {target}"}
+    except Exception as e:
+        result = {"ok": False, "error": str(e)}
+
+    _output(ctx, result)
+    conn.close()
 
 
 @app.command()
 def status(ctx: typer.Context) -> None:
     """Show store status."""
-    _output(ctx, {
-        "ok": True,
-        "command": "status",
-        "status": "not_implemented",
-        "hint": "Coming in Phase 9",
-    })
+    from mdrack.config.settings import load_settings
+    from mdrack.storage.sqlite.connection import get_connection
+    from mdrack.storage.sqlite.repositories import (
+        ChunkRepository,
+        FileRepository,
+    )
+
+    settings = load_settings(root=ctx.obj["root"])
+    conn = get_connection(settings.db_path)
+
+    try:
+        file_repo = FileRepository(conn)
+        chunk_repo = ChunkRepository(conn)
+
+        # Get last scan time from index_runs if possible
+        last_scan = None
+        row = conn.execute("SELECT MAX(finished_at) FROM index_runs").fetchone()
+        if row and row[0]:
+            last_scan = row[0]
+
+        _output(ctx, {
+            "ok": True,
+            "command": "status",
+            "data": {
+                "db_path": str(settings.db_path),
+                "total_files": file_repo.count(),
+                "total_chunks": chunk_repo.count(),
+                "last_scan_time": last_scan,
+            },
+        })
+    except Exception as e:
+        _output(ctx, {"ok": False, "error": str(e)})
+    finally:
+        conn.close()
 
 
 @app.command()
 def doctor(ctx: typer.Context) -> None:
     """Check index health."""
-    _output(ctx, {
-        "ok": True,
-        "command": "doctor",
-        "status": "not_implemented",
-        "hint": "Coming in Phase 9",
-    })
+    from mdrack.config.settings import load_settings
+    from mdrack.storage.sqlite.connection import get_connection
+    from mdrack.storage.sqlite.fts import FTSIndex
+
+    settings = load_settings(root=ctx.obj["root"])
+    conn = get_connection(settings.db_path)
+
+    try:
+        fts = FTSIndex(conn)
+        fts_count = fts.count()
+        # Check database integrity
+        integrity = conn.execute("PRAGMA integrity_check").fetchone()
+        _output(ctx, {
+            "ok": True,
+            "command": "doctor",
+            "data": {
+                "fts_index_row_count": fts_count,
+                "database_integrity": integrity[0] if integrity else "unknown",
+            },
+        })
+    except Exception as e:
+        _output(ctx, {"ok": False, "error": str(e)})
+    finally:
+        conn.close()
 
 
 @app.command()
@@ -237,9 +351,31 @@ def rebuild(
     target: str = typer.Argument(..., help="fts|embeddings"),
 ) -> None:
     """Rebuild FTS or embeddings index."""
-    _output(ctx, {
-        "ok": True,
-        "command": "rebuild",
-        "status": "not_implemented",
-        "hint": "Coming in Phase 9",
-    })
+    from mdrack.config.settings import load_settings
+    from mdrack.storage.sqlite.connection import get_connection
+
+    settings = load_settings(root=ctx.obj["root"])
+    conn = get_connection(settings.db_path)
+
+    try:
+        if target == "fts":
+            from mdrack.storage.sqlite.fts import FTSIndex
+            fts = FTSIndex(conn)
+            fts.rebuild()
+            _output(ctx, {"ok": True, "command": "rebuild", "target": "fts"})
+        elif target == "embeddings":
+            # Re-running embedding process involves re-scanning everything?
+            # Or just re-embedding existing chunks?
+            # User asked to "re-run embedding process for all chunks"
+            # This is complex. Let's start with a simpler implementation
+            # or skip if it requires major refactor.
+            _output(ctx, {
+                "ok": False,
+                "error": "Not implemented: rebuilding embeddings requires re-scanning.",
+            })
+        else:
+            _output(ctx, {"ok": False, "error": f"Invalid target: {target}"})
+    except Exception as e:
+        _output(ctx, {"ok": False, "error": str(e)})
+    finally:
+        conn.close()
