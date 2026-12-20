@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from mdrack.config.settings import Settings
+from mdrack.extract import extract_text
 from mdrack.embeddings.provider import EmbeddingProvider
 from mdrack.indexing.change_detector import ChangeDetector
 from mdrack.indexing.run_log import RunLogger
@@ -257,7 +258,7 @@ class Indexer:
         existing_file_id: str | None = None,
     ) -> None:
         """Process a single file through the full pipeline."""
-        raw_markdown = path.read_text(encoding=self._settings.markdown.encoding)
+        raw_markdown = extract_text(path, encoding=self._settings.markdown.encoding)
 
         # Parse
         doc = parse_markdown(relative_path, raw_markdown)

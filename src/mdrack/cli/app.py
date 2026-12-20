@@ -52,7 +52,8 @@ def init(
 
     settings = load_settings(
         root=root, global_mode=ctx.obj.get("global", False),
-        db_path=ctx.obj.get("db")
+        db_path=ctx.obj.get("db"),
+        config_path=ctx.obj.get("config")
     )
     index_dir = settings.index_dir
     index_dir.mkdir(parents=True, exist_ok=True)
@@ -124,7 +125,8 @@ def scan(
 
     settings = load_settings(
         root=root, global_mode=ctx.obj.get("global", False),
-        db_path=ctx.obj.get("db")
+        db_path=ctx.obj.get("db"),
+        config_path=ctx.obj.get("config")
     )
 
     # Ensure store exists
@@ -197,7 +199,8 @@ def search_cmd(
 
     settings = load_settings(
         root=ctx.obj["root"], global_mode=ctx.obj.get("global", False),
-        db_path=ctx.obj.get("db")
+        db_path=ctx.obj.get("db"),
+        config_path=ctx.obj.get("config")
     )
     conn = get_connection(settings.db_path)
 
@@ -274,7 +277,8 @@ def read(
 
     settings = load_settings(
         root=ctx.obj["root"], global_mode=ctx.obj.get("global", False),
-        db_path=ctx.obj.get("db")
+        db_path=ctx.obj.get("db"),
+        config_path=ctx.obj.get("config")
     )
     conn = get_connection(settings.db_path)
 
@@ -345,7 +349,8 @@ def list_cmd(
 
     settings = load_settings(
         root=ctx.obj["root"], global_mode=ctx.obj.get("global", False),
-        db_path=ctx.obj.get("db")
+        db_path=ctx.obj.get("db"),
+        config_path=ctx.obj.get("config")
     )
     conn = get_connection(settings.db_path)
 
@@ -382,7 +387,8 @@ def status(ctx: typer.Context) -> None:
 
     settings = load_settings(
         root=ctx.obj["root"], global_mode=ctx.obj.get("global", False),
-        db_path=ctx.obj.get("db")
+        db_path=ctx.obj.get("db"),
+        config_path=ctx.obj.get("config")
     )
     conn = get_connection(settings.db_path)
 
@@ -421,7 +427,8 @@ def doctor(ctx: typer.Context) -> None:
 
     settings = load_settings(
         root=ctx.obj["root"], global_mode=ctx.obj.get("global", False),
-        db_path=ctx.obj.get("db")
+        db_path=ctx.obj.get("db"),
+        config_path=ctx.obj.get("config")
     )
     conn = get_connection(settings.db_path)
 
@@ -455,7 +462,8 @@ def rebuild(
 
     settings = load_settings(
         root=ctx.obj["root"], global_mode=ctx.obj.get("global", False),
-        db_path=ctx.obj.get("db")
+        db_path=ctx.obj.get("db"),
+        config_path=ctx.obj.get("config")
     )
     conn = get_connection(settings.db_path)
 
