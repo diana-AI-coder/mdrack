@@ -50,7 +50,10 @@ def init(
     """Initialize a local knowledge store."""
     from mdrack.config.settings import load_settings
 
-    settings = load_settings(root=root, global_mode=ctx.obj.get("global", False))
+    settings = load_settings(
+        root=root, global_mode=ctx.obj.get("global", False),
+        db_path=ctx.obj.get("db")
+    )
     index_dir = settings.index_dir
     index_dir.mkdir(parents=True, exist_ok=True)
 
@@ -119,7 +122,10 @@ def scan(
     from mdrack.storage.sqlite.connection import get_connection
     from mdrack.storage.sqlite.migrations import run_migrations
 
-    settings = load_settings(root=root, global_mode=ctx.obj.get("global", False))
+    settings = load_settings(
+        root=root, global_mode=ctx.obj.get("global", False),
+        db_path=ctx.obj.get("db")
+    )
 
     # Ensure store exists
     settings.index_dir.mkdir(parents=True, exist_ok=True)
@@ -189,7 +195,10 @@ def search_cmd(
     from mdrack.storage.sqlite.fts import FTSIndex as FtsRepository
     from mdrack.storage.sqlite.vector import VectorIndex
 
-    settings = load_settings(root=ctx.obj["root"], global_mode=ctx.obj.get("global", False))
+    settings = load_settings(
+        root=ctx.obj["root"], global_mode=ctx.obj.get("global", False),
+        db_path=ctx.obj.get("db")
+    )
     conn = get_connection(settings.db_path)
 
     # Reconstruct embedding provider for search (needed for semantic/hybrid)
@@ -263,7 +272,10 @@ def read(
         SectionRepository,
     )
 
-    settings = load_settings(root=ctx.obj["root"], global_mode=ctx.obj.get("global", False))
+    settings = load_settings(
+        root=ctx.obj["root"], global_mode=ctx.obj.get("global", False),
+        db_path=ctx.obj.get("db")
+    )
     conn = get_connection(settings.db_path)
 
     result: dict[str, Any] = {"ok": True, "command": "read", "target": target}
@@ -331,7 +343,10 @@ def list_cmd(
     from mdrack.storage.sqlite.connection import get_connection
     from mdrack.storage.sqlite.repositories import FileRepository, SectionRepository
 
-    settings = load_settings(root=ctx.obj["root"], global_mode=ctx.obj.get("global", False))
+    settings = load_settings(
+        root=ctx.obj["root"], global_mode=ctx.obj.get("global", False),
+        db_path=ctx.obj.get("db")
+    )
     conn = get_connection(settings.db_path)
 
     result: dict[str, Any] = {"ok": True, "command": "list", "target": target}
@@ -365,7 +380,10 @@ def status(ctx: typer.Context) -> None:
         FileRepository,
     )
 
-    settings = load_settings(root=ctx.obj["root"], global_mode=ctx.obj.get("global", False))
+    settings = load_settings(
+        root=ctx.obj["root"], global_mode=ctx.obj.get("global", False),
+        db_path=ctx.obj.get("db")
+    )
     conn = get_connection(settings.db_path)
 
     try:
@@ -401,7 +419,10 @@ def doctor(ctx: typer.Context) -> None:
     from mdrack.storage.sqlite.connection import get_connection
     from mdrack.storage.sqlite.fts import FTSIndex
 
-    settings = load_settings(root=ctx.obj["root"], global_mode=ctx.obj.get("global", False))
+    settings = load_settings(
+        root=ctx.obj["root"], global_mode=ctx.obj.get("global", False),
+        db_path=ctx.obj.get("db")
+    )
     conn = get_connection(settings.db_path)
 
     try:
@@ -432,7 +453,10 @@ def rebuild(
     from mdrack.config.settings import load_settings
     from mdrack.storage.sqlite.connection import get_connection
 
-    settings = load_settings(root=ctx.obj["root"], global_mode=ctx.obj.get("global", False))
+    settings = load_settings(
+        root=ctx.obj["root"], global_mode=ctx.obj.get("global", False),
+        db_path=ctx.obj.get("db")
+    )
     conn = get_connection(settings.db_path)
 
     try:
