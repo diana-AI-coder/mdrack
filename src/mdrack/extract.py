@@ -13,6 +13,9 @@ from pathlib import Path
 TEXT_SUFFIXES = {".md", ".markdown", ".txt"}
 PDF_SUFFIXES = {".pdf"}
 DOCX_SUFFIXES = {".docx"}
+XLSX_SUFFIXES = {".xlsx", ".xlsm"}
+PPTX_SUFFIXES = {".pptx"}
+CSV_SUFFIXES = {".csv"}
 
 
 def extract_text(path: Path, encoding: str = "utf-8") -> str:
@@ -24,6 +27,12 @@ def extract_text(path: Path, encoding: str = "utf-8") -> str:
         return _extract_pdf(path)
     if suffix in DOCX_SUFFIXES:
         return _extract_docx(path)
+    if suffix in XLSX_SUFFIXES:
+        return _extract_xlsx(path)
+    if suffix in PPTX_SUFFIXES:
+        return _extract_pptx(path)
+    if suffix in CSV_SUFFIXES:
+        return _extract_csv(path)
     raise ValueError(f"unsupported file type: {path.suffix}")
 
 
@@ -73,4 +82,123 @@ def _extract_docx(path: Path) -> str:
         else:
             lines.append(text)
         lines.append("")
+    return "\n".join(lines).strip()
+
+
+def _format_value(value: object) -> str:
+    from datetime import date, datetime, time
+
+    if isinstance(value, (datetime, date, time)):
+        return value.isoformat()
+    if isinstance(value, float):
+        return repr(value)
+    return str(value)
+
+
+def _escape_cell(text: str) -> str:
+    return text.replace("|", "\\|").replace("\n", " ").strip()
+
+
+def _extract_xlsx(path: Path) -> str:
+    try:
+        from openpyxl import load_workbook
+        from openpyxl.utils import get_column_letter
+    except ImportError as exc:  # pragma: no cover - depends on extras
+        raise RuntimeError(
+            "XLSX support requires the 'extract' extra: pip install 'mdrack[extract]'"
+        ) from exc
+
+    values_wb = load_workbook(str(path), data_only=True, read_only=True)
+    formulas_wb = load_workbook(str(path), data_only=False, read_only=True)
+    lines: list[str] = []
+    for sheet, values_sheet in zip(formulas_wb.worksheets, values_wb.worksheets):
+        lines.append(f"## Лист: {sheet.title}")
+        lines.append("")
+        max_col = min(sheet.max_column or 0, 30)
+        if max_col == 0:
+            lines.append("(пусто)")
+            lines.append("")
+            continue
+        header = ["", *[get_column_letter(i) for i in range(1, max_col + 1)]]
+        lines.append("| " + " | ".join(header) + " |")
+        lines.append("|" + "---|" * (max_col + 1))
+        for row_number, row in enumerate(sheet.iter_rows(), start=1):
+            cells: list[str] = []
+            for cell in row[:max_col]:
+                value = cell.value
+                if value is None:
+                    cells.append("")
+                    continue
+                if getattr(cell, "data_type", None) == "f":
+                    cached = values_sheet[cell.coordinate].value
+                    cells.append(_format_value(cached) if cached is not None else f"={value}")
+                else:
+                    cells.append(_format_value(value))
+            if not any(cells):
+                continue
+            lines.append(
+                f"| {row_number} | " + " | ".join(_escape_cell(c) for c in cells) + " |"
+            )
+        lines.append("")
+    return "\n".join(lines).strip()
+
+
+def _extract_pptx(path: Path) -> str:
+    try:
+        from pptx import Presentation
+    except ImportError as exc:  # pragma: no cover - depends on extras
+        raise RuntimeError(
+            "PPTX support requires the 'extract' extra: pip install 'mdrack[extract]'"
+        ) from exc
+
+    presentation = Presentation(str(path))
+    lines: list[str] = []
+    for number, slide in enumerate(presentation.slides, start=1):
+        lines.append(f"## Слайд {number}")
+        lines.append("")
+        for shape in slide.shapes:
+            if getattr(shape, "has_table", False):
+                for row in shape.table.rows:
+                    lines.append(
+                        "| " + " | ".join(_escape_cell(cell.text) for cell in row.cells) + " |"
+                    )
+                lines.append("")
+            elif getattr(shape, "has_text_frame", False):
+                text = shape.text_frame.text.strip()
+                if text:
+                    lines.append(text)
+                    lines.append("")
+        if slide.has_notes_slide:
+            notes = slide.notes_slide.notes_text_frame.text.strip()
+            if notes:
+                lines.append(f"Заметки: {notes}")
+                lines.append("")
+    return "\n".join(lines).strip()
+
+
+def _extract_csv(path: Path) -> str:
+    import csv
+    import io
+
+    data = path.read_bytes()
+    text = ""
+    for encoding in ("utf-8-sig", "cp1251"):
+        try:
+            text = data.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        text = data.decode("utf-8", errors="replace")
+
+    try:
+        dialect = csv.Sniffer().sniff(text[:4096])
+    except csv.Error:
+        dialect = csv.excel
+    rows = list(csv.reader(io.StringIO(text), dialect))
+    lines = ["## CSV"]
+    for row in rows:
+        if not any(cell.strip() for cell in row):
+            continue
+        lines.append("| " + " | ".join(_escape_cell(cell) for cell in row) + " |")
     return "\n".join(lines).strip()

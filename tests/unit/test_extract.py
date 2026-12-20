@@ -72,3 +72,46 @@ def test_extract_unsupported(tmp_path: Path) -> None:
     path.write_bytes(b"\x89PNG")
     with pytest.raises(ValueError, match="unsupported file type"):
         extract_text(path)
+
+
+def test_extract_xlsx_keeps_cells_and_numbers(tmp_path: Path) -> None:
+    from openpyxl import Workbook
+
+    path = tmp_path / "table.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Данные"
+    sheet["A1"] = "Поставщик"
+    sheet["B1"] = "Сумма"
+    sheet["A2"] = "ООО Ромашка"
+    sheet["B2"] = 1234567.89
+    workbook.save(path)
+
+    text = extract_text(path)
+    assert "## Лист: Данные" in text
+    assert "| A | B |" in text
+    assert "| 2 | ООО Ромашка | 1234567.89 |" in text
+
+
+def test_extract_pptx_slides(tmp_path: Path) -> None:
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    path = tmp_path / "deck.pptx"
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1))
+    box.text_frame.text = "План работ"
+    presentation.save(path)
+
+    text = extract_text(path)
+    assert "## Слайд 1" in text
+    assert "План работ" in text
+
+
+def test_extract_csv(tmp_path: Path) -> None:
+    path = tmp_path / "data.csv"
+    path.write_text("a,b\n1,2\n", encoding="utf-8")
+    text = extract_text(path)
+    assert "| a | b |" in text
+    assert "| 1 | 2 |" in text
