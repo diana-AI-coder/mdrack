@@ -68,7 +68,7 @@ class FileRepository:
         ).fetchone()
         return _row_to_dict(row)
 
-    def list_all(self, offset: int = 0, limit: int = 20) -> list[dict[str, Any]]:
+    def list_all(self, offset: int = 0, limit: int = 1000) -> list[dict[str, Any]]:
         """List all files with pagination."""
         rows = self._conn.execute(
             "SELECT * FROM files ORDER BY file_id LIMIT ? OFFSET ?",
@@ -152,6 +152,36 @@ class ChunkRepository:
             (section_id,),
         ).fetchall()
         return [dict(r) for r in rows]
+
+    def get_by_location(
+        self,
+        file_id: str,
+        section_id: str | None = None,
+        index: int | None = None,
+    ) -> dict[str, Any] | None:
+        """Get a chunk by file_id, optional section_id, and optional chunk_index."""
+        if section_id is not None and index is not None:
+            row = self._conn.execute(
+                "SELECT * FROM chunks WHERE file_id = ? AND section_id = ? "
+                "ORDER BY chunk_index LIMIT 1 OFFSET ?",
+                (file_id, section_id, index),
+            ).fetchone()
+        elif section_id is not None:
+            row = self._conn.execute(
+                "SELECT * FROM chunks WHERE file_id = ? AND section_id = ? ORDER BY chunk_index LIMIT 1",
+                (file_id, section_id),
+            ).fetchone()
+        elif index is not None:
+            row = self._conn.execute(
+                "SELECT * FROM chunks WHERE file_id = ? AND chunk_index = ?",
+                (file_id, index),
+            ).fetchone()
+        else:
+            row = self._conn.execute(
+                "SELECT * FROM chunks WHERE file_id = ? ORDER BY chunk_index LIMIT 1",
+                (file_id,),
+            ).fetchone()
+        return dict(row) if row else None
 
     def get_neighbors(self, chunk_id: str) -> dict[str, Any]:
         """Get the chunk, its previous neighbor, and its next neighbor.

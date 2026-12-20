@@ -268,8 +268,8 @@ def test_section_id_uniqueness() -> None:
 
     ids = [s.section_id for s in sections]
     assert len(ids) == len(set(ids))
-    # IDs should be sequential
-    assert ids == ["sec_001", "sec_002", "sec_003"]
+    # IDs should be sequential (prefixed with file_id)
+    assert ids == ["unknown_sec_001", "unknown_sec_002", "unknown_sec_003"]
 
 
 def test_section_id_unique_with_nesting() -> None:

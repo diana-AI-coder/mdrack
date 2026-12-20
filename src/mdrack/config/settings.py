@@ -178,17 +178,35 @@ def load_settings(
     root: Path | str = Path("."),
     config_path: Path | str | None = None,
     db_path: Path | str | None = None,
+    global_mode: bool = False,
 ) -> Settings:
     """Load settings from defaults + config file + env overrides + CLI overrides.
 
     Precedence: CLI flags > env vars > config file > defaults.
+
+    Global mode: when global_mode=True or MDRACK_GLOBAL=1,
+    index is stored in ~/.mdrack/ instead of project .mdrack/.
     """
     root = Path(root).resolve()
 
+    # Check for global mode via env
+    if os.environ.get("MDRACK_GLOBAL", "0") == "1":
+        global_mode = True
+
+    if global_mode:
+        index_dir = Path.home() / ".mdrack"
+        index_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        index_dir = root / ".mdrack"
+
     data: dict[str, Any] = {"root": str(root)}
 
-    # Try loading config file
-    cfg_path = Path(config_path) if config_path else root / ".mdrack" / "config.toml"
+    # Try loading config file: global first, then project-local
+    if global_mode:
+        cfg_path = Path(config_path) if config_path else index_dir / "config.toml"
+    else:
+        cfg_path = Path(config_path) if config_path else root / ".mdrack" / "config.toml"
+
     if cfg_path.exists():
         import tomllib
 
@@ -203,6 +221,20 @@ def load_settings(
     data["root"] = str(root)
 
     settings = _build_settings(data, root)
+
+    # Override index_dir for global mode
+    if global_mode:
+        settings = Settings(
+            root=settings.root,
+            index_dir=index_dir,
+            config_path=index_dir / "config.toml",
+            db_path=index_dir / "index.sqlite",
+            markdown=settings.markdown,
+            chunking=settings.chunking,
+            embedding=settings.embedding,
+            search=settings.search,
+            output=settings.output,
+        )
 
     # CLI db_path override
     if db_path is not None:

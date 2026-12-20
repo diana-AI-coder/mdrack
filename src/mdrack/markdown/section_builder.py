@@ -8,9 +8,9 @@ from pathlib import Path
 from mdrack.markdown.ir import MarkdownBlock, ParsedDocument, SectionNode
 
 
-def _make_section_id(counter: int) -> str:
-    """Generate a unique section ID."""
-    return f"sec_{counter:03d}"
+def _make_section_id(file_id: str, counter: int) -> str:
+    """Generate a unique section ID scoped to a file."""
+    return f"{file_id}_sec_{counter:03d}"
 
 
 @dataclass
@@ -40,7 +40,7 @@ class _SectionBuilder:
         )
 
 
-def build_sections(doc: ParsedDocument) -> list[SectionNode]:
+def build_sections(doc: ParsedDocument, file_id: str = "unknown") -> list[SectionNode]:
     """Build section tree from parsed document blocks.
 
     Rules:
@@ -58,7 +58,7 @@ def build_sections(doc: ParsedDocument) -> list[SectionNode]:
         filename_stem = Path(doc.path).stem if doc.path else "document"
         return [
             SectionNode(
-                section_id=_make_section_id(1),
+                section_id=_make_section_id(file_id, 1),
                 heading=filename_stem,
                 heading_level=1,
                 heading_path=[],
@@ -96,7 +96,7 @@ def build_sections(doc: ParsedDocument) -> list[SectionNode]:
             end_line = blocks[-1].end_line
             return [
                 SectionNode(
-                    section_id=_make_section_id(1),
+                    section_id=_make_section_id(file_id, 1),
                     heading=heading_text,
                     heading_level=1,
                     heading_path=[],
@@ -112,7 +112,7 @@ def build_sections(doc: ParsedDocument) -> list[SectionNode]:
             end_line = blocks[-1].end_line
             return [
                 SectionNode(
-                    section_id=_make_section_id(1),
+                    section_id=_make_section_id(file_id, 1),
                     heading=filename_stem,
                     heading_level=1,
                     heading_path=[],
@@ -170,7 +170,7 @@ def build_sections(doc: ParsedDocument) -> list[SectionNode]:
                 # Create new section builder
                 section_counter += 1
                 new_builder = _SectionBuilder(
-                    section_id=_make_section_id(section_counter),
+                    section_id=_make_section_id(file_id, section_counter),
                     heading=heading_text,
                     heading_level=level,
                     heading_path=list(new_heading_path),

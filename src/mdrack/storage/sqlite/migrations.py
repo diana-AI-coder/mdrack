@@ -5,6 +5,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+
 
 def run_migrations(conn: sqlite3.Connection, migrations_dir: Path) -> None:
     """Apply pending SQL migrations in order."""
@@ -29,13 +31,8 @@ def run_migrations(conn: sqlite3.Connection, migrations_dir: Path) -> None:
             continue
 
         sql = sql_file.read_text(encoding="utf-8")
-        conn.execute("BEGIN")
-        try:
-            conn.executescript(sql)
-            conn.execute(
-                "INSERT INTO schema_migrations (version) VALUES (?)", (version,)
-            )
-            conn.execute("COMMIT")
-        except Exception:
-            conn.execute("ROLLBACK")
-            raise
+        conn.executescript(sql)
+        conn.execute(
+            "INSERT INTO schema_migrations (version) VALUES (?)", (version,)
+        )
+        conn.commit()

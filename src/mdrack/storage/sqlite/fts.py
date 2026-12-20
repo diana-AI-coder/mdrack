@@ -40,22 +40,37 @@ class FTSIndex:
         """Search FTS and return ranked results.
 
         Returns list of dicts with chunk_id, file_id, section_id, rank.
+        Uses BM25 ranking with column weights: title^2, heading_path^1.5.
+        Falls back to OR if AND returns zero results.
         """
         if not query.strip():
             return []
 
-        safe_query = self._escape_query(query)
+        and_query = self._escape_query(query)
 
         try:
             rows = self._conn.execute(
                 "SELECT chunk_id, file_id, section_id, rank "
                 "FROM chunks_fts WHERE chunks_fts MATCH ? "
-                "ORDER BY rank "
+                "ORDER BY bm25(chunks_fts, 1.0, 1.0, 1.0, 2.0, 1.5, 1.0) "
                 "LIMIT ?",
-                (safe_query, limit),
+                (and_query, limit),
             ).fetchall()
         except sqlite3.OperationalError:
-            return []
+            rows = []
+
+        if not rows:
+            or_query = self._escape_query_or(query)
+            try:
+                rows = self._conn.execute(
+                    "SELECT chunk_id, file_id, section_id, rank "
+                    "FROM chunks_fts WHERE chunks_fts MATCH ? "
+                    "ORDER BY bm25(chunks_fts, 1.0, 1.0, 1.0, 2.0, 1.5, 1.0) "
+                    "LIMIT ?",
+                    (or_query, limit),
+                ).fetchall()
+            except sqlite3.OperationalError:
+                rows = []
 
         return [
             {
@@ -97,3 +112,15 @@ class FTSIndex:
             safe = token.replace('"', '""')
             escaped.append(f'"{safe}"')
         return " ".join(escaped)
+
+    @staticmethod
+    def _escape_query_or(query: str) -> str:
+        """Escape user query using OR between tokens for broader recall."""
+        tokens = query.split()
+        if not tokens:
+            return '""'
+        escaped = []
+        for token in tokens:
+            safe = token.replace('"', '""')
+            escaped.append(f'"{safe}"')
+        return " OR ".join(escaped)

@@ -262,11 +262,11 @@ class Indexer:
         # Parse
         doc = parse_markdown(relative_path, raw_markdown)
 
-        # Build sections
-        sections = build_sections(doc)
-
         # Reuse existing file_id if re-indexing, otherwise generate new
         file_id = existing_file_id if existing_file_id else f"file_{uuid.uuid4().hex[:12]}"
+
+        # Build sections
+        sections = build_sections(doc, file_id)
 
         # Store file record
         file_repo.upsert(
@@ -368,6 +368,8 @@ class Indexer:
             vectors = self._embedding_provider.embed_documents(batch_texts)
 
             # Store chunks, FTS, vectors, and embeddings
+            # Disable FK checks temporarily for self-referential chunk links
+            conn.execute("PRAGMA foreign_keys=OFF")
             for chunk, vector, _emb_text in zip(batch_chunks, vectors, batch_texts, strict=True):
                 chunk_repo.upsert(
                     {
@@ -427,6 +429,8 @@ class Indexer:
                 )
                 result.embeddings_created += 1
 
+            conn.execute("PRAGMA foreign_keys=ON")
+
         result.chunks_created += len(global_chunks)
         result.files_changed += 1
 
@@ -470,3 +474,40 @@ class Indexer:
         if result is not None:
             result.chunks_deleted += len(chunk_ids)
             result.files_changed += 0
+
+    def rebuild_embeddings(self) -> int:
+        """Re-generate embeddings for all existing chunks."""
+        conn = get_connection(self._settings.db_path)
+        chunk_emb_repo = ChunkEmbeddingRepository(conn)
+        vec_index = VectorIndex(conn, dimensions=self._settings.embedding.dimensions)
+        # We need the profile for the current settings to use it in re-embedding
+        # Find active profile or use latest
+        profile = conn.execute(
+            "SELECT profile_id FROM embedding_profiles ORDER BY rowid DESC LIMIT 1"
+        ).fetchone()
+        if not profile:
+            raise ValueError("No embedding profile found.")
+        profile_id = profile[0]
+
+        chunks = conn.execute("SELECT * FROM chunks").fetchall()
+        count = 0
+        batch_size = self._settings.embedding.batch_size
+        for i in range(0, len(chunks), batch_size):
+            batch = chunks[i : i + batch_size]
+            batch_texts = [c["embedding_text"] for c in batch]
+            vectors = self._embedding_provider.embed_documents(batch_texts)
+            for chunk, vector in zip(batch, vectors, strict=True):
+                vec_index.upsert([VectorItem(chunk_id=chunk["chunk_id"], vector=vector)])
+                chunk_emb_repo.upsert(
+                    {
+                        "chunk_id": chunk["chunk_id"],
+                        "profile_id": profile_id,
+                        "vector_rowid": chunk["chunk_id"],
+                        "content_hash": chunk["content_hash"],
+                        "embedding_text_hash": chunk["embedding_text_hash"],
+                        "status": "ready",
+                    }
+                )
+                count += 1
+        conn.close()
+        return count
