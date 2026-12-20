@@ -115,3 +115,26 @@ def test_extract_csv(tmp_path: Path) -> None:
     text = extract_text(path)
     assert "| a | b |" in text
     assert "| 1 | 2 |" in text
+
+
+def test_extract_scanned_pdf_with_ocr(tmp_path: Path) -> None:
+    from PIL import Image, ImageDraw, ImageFont
+
+    from mdrack.ocr import ocr_available
+
+    if not ocr_available():
+        pytest.skip("Windows OCR is not available")
+    font_path = Path(r"C:\Windows\Fonts\arial.ttf")
+    if not font_path.is_file():
+        pytest.skip("Arial font is not available")
+
+    image = Image.new("RGB", (900, 240), "white")
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype(str(font_path), 56)
+    draw.text((30, 80), "OCR TEST 123", font=font, fill="black")
+    path = tmp_path / "scan.pdf"
+    image.save(path, "PDF")
+
+    text = extract_text(path)
+    assert "ocr test 123" in text.lower()
+    assert "## Страница 1" in text

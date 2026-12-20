@@ -45,12 +45,36 @@ def _extract_pdf(path: Path) -> str:
         ) from exc
 
     reader = PdfReader(str(path))
-    pages: list[str] = []
-    for page in reader.pages:
-        text = (page.extract_text() or "").strip()
-        if text:
-            pages.append(text)
-    return "\n\n".join(pages)
+    texts = [(page.extract_text() or "").strip() for page in reader.pages]
+    need_ocr = [index for index, text in enumerate(texts) if len(text) < 3]
+    if need_ocr and not any(texts):
+        from .ocr import ocr_available
+
+        if not ocr_available():
+            raise RuntimeError(
+                "scanned PDF has no text layer; OCR needs Windows 10/11 and "
+                "the 'extract' extra: pip install 'mdrack[extract]'"
+            )
+    if need_ocr:
+        from .ocr import ocr_available, ocr_png, render_pdf_pages
+
+        if ocr_available():
+            rendered = render_pdf_pages(path)
+            for index in need_ocr:
+                if index < len(rendered):
+                    try:
+                        texts[index] = ocr_png(rendered[index])
+                    except Exception:  # noqa: BLE001 — keep other pages
+                        texts[index] = ""
+
+    blocks = [
+        f"## Страница {number}\n\n{text}"
+        for number, text in enumerate(texts, 1)
+        if text
+    ]
+    if not blocks:
+        raise RuntimeError("no text extracted from PDF (OCR failed or unavailable)")
+    return "\n\n".join(blocks)
 
 
 def _extract_docx(path: Path) -> str:
